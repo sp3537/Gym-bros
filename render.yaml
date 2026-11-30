@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: gym-duo
+    runtime: node
+    plan: starter
+    buildCommand: node --check server.mjs
+    startCommand: npm start
+    healthCheckPath: /
+    disk:
+      name: gym-duo-data
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: NODE_VERSION
+        value: "24.x"
+      - key: SKIP_INSTALL_DEPS
+        value: "true"
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATA_DIR
+        value: /var/data
+      - key: STORAGE
+        value: local
+      - key: FRIEND_1_PASSWORD
+        sync: false
+      - key: FRIEND_2_PASSWORD
+        sync: false

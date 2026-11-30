@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101214">
+  <title>Gym Duo</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-inner">
+      <div class="brand"><span class="mark" aria-hidden="true">Ⅱ</span> GYM<span>DUO</span></div>
+      <button id="logout" class="quiet" hidden>Sign out</button>
+    </div>
+  </header>
+  <main class="shell">
+    <p id="notice" role="status" aria-live="polite">Gym Duo needs its local server. If the sign-in screen does not load, run <code>npm start</code> in the project folder and open the address printed in Terminal.</p>
+    <section id="login" class="login" hidden>
+      <h1>Show up<br>together<span>.</span></h1>
+      <p class="muted">Sign in to log your workout and see how your friends are doing.</p>
+      <form id="sign-in">
+        <label>Username<input name="username" autocomplete="username" required></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="primary">Sign in</button>
+      </form>
+      <div id="demo" hidden></div>
+    </section>
+    <div id="dashboard" hidden>
+      <section class="hero">
+        <div><p id="greeting" class="eyebrow"></p><h1>Show up together<span>.</span></h1></div>
+        <div class="hero-side"><span>WEEKLY GOAL</span><strong id="goal"></strong></div>
+      </section>
+      <div class="columns">
+        <section class="panel checkin">
+          <div class="section-top"><div><p class="eyebrow">YOUR LOG</p><h2>Check in</h2></div>
+          <label for="date" class="sr-only">Check-in date</label><input id="date" type="date"></div>
+          <p id="selected-date" class="muted"></p>
+          <div class="choices" aria-label="Attendance status">
+            <button data-status="went">Went</button>
+            <button data-status="skipped">Skipped</button>
+            <button data-status="pending">Pending</button>
+          </div>
+          <div class="proof">
+            <div class="section-top"><h3>Video proof</h3><span id="storage" class="tag"></span></div>
+            <p id="proof-help" class="muted"></p>
+            <form id="upload" hidden>
+              <label for="file">Choose a video</label>
+              <input id="file" name="file" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" required>
+              <button class="primary">Upload proof</button>
+            </form>
+            <video id="own-video" controls playsinline preload="metadata" hidden></video>
+          </div>
+        </section>
+        <section class="panel progress">
+          <div class="section-top"><div><p class="eyebrow">THE TEAM</p><h2>Weekly progress</h2></div></div>
+          <div class="week-nav">
+            <button id="previous" class="quiet" aria-label="Previous week">‹</button>
+            <strong id="week"></strong>
+            <button id="next" class="quiet" aria-label="Next week">›</button>
+          </div>
+          <div id="friends"></div>
+          <p class="legend"><span class="went">✓ Went</span><span class="skipped">× Skipped</span><span>· Pending</span></p>
+        </section>
+      </div>
+      <footer id="retention"></footer>
+    </div>
+  </main>
+  <dialog id="viewer"><div class="section-top"><h2 id="viewer-title">Video proof</h2><button class="quiet" id="close-video">Close</button></div>
+    <video id="viewer-video" controls playsinline></video>
+  </dialog>
+</body>
+</html>
