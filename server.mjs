@@ -18,30 +18,29 @@ if (!Number.isInteger(goal) || goal < 1 || goal > 7) throw new Error('WEEKLY_GOA
 if (new URL(origin).origin !== origin || (production && !origin.startsWith('https://'))) {
   throw new Error('APP_ORIGIN must be an origin without a trailing slash, and use HTTPS in production');
 }
-const defaults = new Map([[1, ['Alex', 'alex', 'alex-local-demo']], [2, ['Sam', 'sam', 'sam-local-demo']]]);
+const defaults = new Map([
+  [1, ['Shlok', 'shlok', 'shlok-local-demo']],
+  [2, ['Ansh', 'ansh', 'ansh-local-demo']],
+  [3, ['Vansh', 'vansh', 'vansh-local-demo']]
+]);
 const accountIds = new Set(defaults.keys());
 for (const key of Object.keys(env)) {
   const match = /^FRIEND_([1-9][0-9]{0,2})_(?:NAME|USER|PASSWORD)$/.exec(key);
   if (match) accountIds.add(Number(match[1]));
 }
 const usernames = new Set();
-const passwords = new Set();
 const users = [...accountIds].sort((a, b) => a - b).map(id => {
   const [defaultName, defaultUser, sample] = defaults.get(id) || [];
   const prefix = 'FRIEND_' + id + '_';
   const username = (env[prefix + 'USER'] || defaultUser || '').trim().toLowerCase();
   const password = env[prefix + 'PASSWORD'] || (demo ? sample : '') || '';
   if (!username || usernames.has(username)) throw new Error(prefix + 'USER must be a unique username');
-  if (password.length < 12 || passwords.has(password)) {
-    throw new Error(prefix + 'PASSWORD must be unique and contain at least 12 characters');
-  }
+  if (!password) throw new Error(prefix + 'PASSWORD must be set');
   usernames.add(username);
-  passwords.add(password);
   const salt = randomBytes(16);
   return { id, name: env[prefix + 'NAME']?.trim() || defaultName || username, username,
     salt, hash: scryptSync(password, salt, 64), sample: demo && !env[prefix + 'PASSWORD'] ? sample : null };
 });
-passwords.clear();
 
 await mkdir(resolve(directory, 'videos'), { recursive: true, mode: 0o700 });
 const storage = proofStorage(resolve(directory, 'videos'));

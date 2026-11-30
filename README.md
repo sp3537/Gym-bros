@@ -1,13 +1,13 @@
 # Gym Duo
 
-A mobile-friendly website for a group of friends, with two accounts built into the local demo. Each person can edit their own attendance. Everyone in the group can see the weekly dashboard, current and best streaks, and this week's proof videos.
+A mobile-friendly website for a group of friends, with three accounts built into the local demo. Each person can edit their own attendance. Everyone in the group can see the weekly dashboard, current and best streaks, and this week's proof videos.
 
 ## Start on your computer
 
 1. Install Node.js 24 or later.
 2. Open a terminal in this folder and run `npm start`. There are no packages to install.
 3. Open [localhost:3000](http://localhost:3000).
-4. Try `alex` / `alex-local-demo` and `sam` / `sam-local-demo`. Use a private browser window for the second account if you want both open at once.
+4. Try `shlok` / `shlok-local-demo`, `ansh` / `ansh-local-demo`, or `vansh` / `vansh-local-demo`. Use a private browser window to try another account at the same time.
 5. Select a date, mark Went, and upload an MP4, MOV, or WebM of up to 25 MB. MP4 with H.264 is a good choice for playback across devices.
 
 If you see a blank white page or only the Gym Duo logo, check the address bar. Start the project with `npm start` and use the address printed in Terminal. Opening `public/index.html` directly or with VS Code Live Server cannot run login or the dashboard.
@@ -26,7 +26,7 @@ The local version includes both logins, attendance history, proof uploads and pl
 
 The app uses application credentials for **Microsoft 365 work or school OneDrive**. A personal Microsoft account such as an Outlook.com OneDrive needs a different sign-in flow. Local mode needs no Microsoft account.
 
-1. Copy `.env.example` to `.env`. Set two different site passwords, at least 12 characters each, in `FRIEND_1_PASSWORD` and `FRIEND_2_PASSWORD`. Optionally set the usernames and display names.
+1. Copy `.env.example` to `.env`. Set a password in each of `FRIEND_1_PASSWORD`, `FRIEND_2_PASSWORD`, and `FRIEND_3_PASSWORD`. Optionally set the usernames and display names.
 2. In Microsoft Entra, register a single-tenant application. Create a client secret and save its **value**. Set `MS_TENANT_ID`, `MS_CLIENT_ID`, and `MS_CLIENT_SECRET` from the registration.
 3. Under API permissions, add Microsoft Graph **application** permission `Files.ReadWrite.All` and have a tenant admin grant consent. This is tenant-wide file access. Use a tenant where the admin has approved that access.
 4. Create a dedicated folder in the work or school OneDrive. Get the drive ID and folder item ID from Graph. For example, under an account with access, look up `GET /me/drive` and `GET /me/drive/root:/GymDuo` with the appropriate delegated permission in Graph Explorer. Store the two response IDs in `MS_DRIVE_ID` and `MS_FOLDER_ID`. Keep the target folder and drive settings stable while proofs are active.
@@ -43,9 +43,9 @@ Microsoft references: [client credentials](https://learn.microsoft.com/en-us/ent
 The included `render.yaml` sets up a paid Starter web service with a 5 GB persistent disk. Render hosts the app, and the disk stores the attendance database and video proofs. The weekly cleanup runs on Render while your computer is off. [Render persistent disk documentation](https://render.com/docs/disks)
 
 1. Put the project files in a private GitHub repository with `render.yaml` at the top level. The project's `.gitignore` excludes `.env` and the local `data/` folder. The hosted site starts with a fresh attendance history.
-2. In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect that repository. Enter a different password of at least 12 characters for each of the first two accounts when Render prompts. Review the cost before creating the service.
-3. When the service is live, open the HTTPS address shown in Render. The first two usernames default to `alex` and `sam`. You can change them in the service's **Environment** tab with `FRIEND_1_USER` and `FRIEND_2_USER`. Change display names with `FRIEND_1_NAME` and `FRIEND_2_NAME`.
-4. For each extra friend, add `FRIEND_3_USER`, `FRIEND_3_PASSWORD`, and optionally `FRIEND_3_NAME` in **Environment**. Use 4 for the next friend, and so on. Save and deploy, then share the site link and send each person their own credentials privately. Keep an existing friend on the same account number so their attendance stays associated with them. [Render environment settings](https://render.com/docs/configure-environment-variables)
+2. In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect that repository. Enter a password for each of the three accounts when Render prompts. Passwords must be nonempty. Review the cost before creating the service.
+3. When the service is live, open the HTTPS address shown in Render. The usernames default to `shlok`, `ansh`, and `vansh`. To override usernames or display names, set `FRIEND_1_USER` or `FRIEND_1_NAME` in **Environment**, using the matching account number (1, 2, or 3).
+4. For each extra friend, add `FRIEND_4_USER`, `FRIEND_4_PASSWORD`, and optionally `FRIEND_4_NAME` in **Environment**. Use 5 for the next friend, and so on. Save and deploy, then share the site link and send each person their own credentials privately. Keep an existing friend on the same account number so their attendance stays associated with them. [Render environment settings](https://render.com/docs/configure-environment-variables)
 
 The Blueprint uses the hosted disk by default. To switch to OneDrive, add the Microsoft settings above and change `STORAGE` to `onedrive` in `render.yaml`.
 

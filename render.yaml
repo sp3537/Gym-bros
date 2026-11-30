@@ -27,3 +27,5 @@ services:
         sync: false
       - key: FRIEND_2_PASSWORD
         sync: false
+      - key: FRIEND_3_PASSWORD
+        sync: false

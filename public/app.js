@@ -185,7 +185,14 @@ for (const [id, offset] of [['previous', -7], ['next', 7]]) {
 }
 for (const button of document.querySelectorAll('[data-status]')) {
   button.addEventListener('click', () => void action(async () => {
-    await post('attendance?day=' + selected, { status: button.dataset.status });
+    const status = button.dataset.status;
+    const current = document.querySelector('[data-status][aria-pressed="true"]')?.dataset.status;
+    if (current === status) return;
+    if (current && current !== 'pending') {
+      const date = full.format(calendar(selected));
+      if (!window.confirm('Are you sure you want to change ' + date + ' from ' + statuses[current] + ' to ' + statuses[status] + '?')) return;
+    }
+    await post('attendance?day=' + selected, { status });
     await refresh();
     notice('Attendance saved.');
   }));
