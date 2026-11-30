@@ -19,7 +19,7 @@ The local version includes both logins, attendance history, proof uploads and pl
 - The week runs Monday through Sunday in America/New_York, with a goal of three visits per friend. Change `TIME_ZONE` or `WEEKLY_GOAL` in `.env` if needed.
 - Each date starts Pending. You can make corrections to past attendance using the date picker or browse older weeks with the week controls.
 - A streak counts consecutive calendar days marked Went. Pending today keeps yesterday's streak visible. Skipped today ends it. The best streak uses the full history.
-- Each friend can upload one video per elapsed date in the current week after marking Went. Signed-in friends can play it. The site hides expired proof as soon as the new week starts. The server checks for deletion on startup and once a minute. It catches up after downtime and retries failed deletions.
+- Each friend can upload one video per elapsed date in the current week after marking Went. Signed-in friends can play it. Use **Remove video** on your own check-in to delete an upload and make room for a replacement. Your attendance stays saved. The site hides expired proof as soon as the new week starts. The server checks for deletion on startup and once a minute. It catches up after downtime and retries failed deletions.
 - Local cleanup deletes the video file and its proof record. OneDrive cleanup moves it to the drive's recycle bin. Attendance is retained in both modes.
 
 ## Connect OneDrive

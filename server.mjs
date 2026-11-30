@@ -58,7 +58,7 @@ db.exec(`
 const sql = statement => db.prepare(statement);
 const sessions = new Map();
 const attempts = new Map();
-const activeUploads = new Set();
+const activeProofChanges = new Set();
 const maxVideo = 25 * 1024 * 1024;
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
 const today = () => dayFormat.format(new Date());
@@ -82,7 +82,7 @@ async function cleanProof() {
   cleaning = true;
   try {
     for (const proof of sql('SELECT * FROM proof WHERE day < ? OR ready = 0').all(monday(today()))) {
-      if (activeUploads.has(proof.name)) continue;
+      if (activeProofChanges.has(proof.name)) continue;
       try {
         await storage.remove(proof);
         sql('DELETE FROM proof WHERE name = ?').run(proof.name);
@@ -244,13 +244,27 @@ createServer(async (req, res) => {
         if (sql('SELECT name FROM proof WHERE user_id = ? AND day = ?').get(user.id, day)) fail(409, 'A proof already exists or is awaiting cleanup');
         name = user.id + '-' + day + '-' + randomUUID() + '.' + types[mime];
         sql('INSERT INTO proof (user_id, day, name, mime, backend) VALUES (?, ?, ?, ?, ?)').run(user.id, day, name, mime, mode);
-        activeUploads.add(name);
+        activeProofChanges.add(name);
         await storage.save(name, mime, bytes);
         sql('UPDATE proof SET ready = 1 WHERE name = ?').run(name);
         return json(res, 201, { ok: true });
       } finally {
-        if (name) activeUploads.delete(name);
+        if (name) activeProofChanges.delete(name);
         uploading = false;
+      }
+    }
+    if (req.method === 'POST' && pathname === '/api/proof/remove') {
+      if (!validDay(day) || day < currentWeek || day > currentDay) fail(404, 'Proof is unavailable');
+      const proof = sql('SELECT * FROM proof WHERE user_id = ? AND day = ? AND ready = 1').get(user.id, day);
+      if (!proof) fail(404, 'No video to remove for this date');
+      if (activeProofChanges.has(proof.name)) fail(409, 'This video is already being updated');
+      activeProofChanges.add(proof.name);
+      try {
+        await storage.remove(proof);
+        sql('DELETE FROM proof WHERE name = ?').run(proof.name);
+        return json(res, 200, { ok: true });
+      } finally {
+        activeProofChanges.delete(proof.name);
       }
     }
     if (req.method === 'GET' && pathname === '/api/proof') {

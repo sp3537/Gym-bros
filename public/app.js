@@ -121,6 +121,7 @@ function render() {
     canUpload ? 'MP4, MOV, or WebM · up to 25 MB.' : 'Mark Went to add a video for this day.';
   const video = $('own-video');
   video.hidden = !hasProof;
+  $('remove-video').hidden = !hasProof;
   if (hasProof && video.getAttribute('src') !== proofUrl(me.id, selected)) video.src = proofUrl(me.id, selected);
   if (!hasProof && video.hasAttribute('src')) {
     video.removeAttribute('src');
@@ -212,6 +213,13 @@ $('upload').addEventListener('submit', event => {
     notice('Video proof uploaded.');
   });
 });
+$('remove-video').addEventListener('click', () => void action(async () => {
+  const date = full.format(calendar(selected));
+  if (!window.confirm('Remove your video proof for ' + date + '? Your attendance will stay saved.')) return;
+  await post('proof/remove?day=' + selected, {});
+  await refresh();
+  notice('Video removed.');
+}));
 $('close-video').addEventListener('click', () => $('viewer').close());
 $('viewer').addEventListener('close', () => {
   $('viewer-video').removeAttribute('src');
