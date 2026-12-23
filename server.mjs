@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -50,12 +50,19 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS attendance (
     user_id INTEGER, day TEXT, status TEXT, PRIMARY KEY (user_id, day)
   );
+  CREATE TABLE IF NOT EXISTS shortcut_keys (
+    user_id INTEGER PRIMARY KEY, username TEXT NOT NULL, digest TEXT UNIQUE NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS proof (
     user_id INTEGER, day TEXT, name TEXT UNIQUE, mime TEXT, backend TEXT,
     ready INTEGER DEFAULT 0, PRIMARY KEY (user_id, day)
   );
 `);
 const sql = statement => db.prepare(statement);
+if (!sql('PRAGMA table_info(attendance)').all().some(column => column.name === 'arrival')) {
+  db.exec('ALTER TABLE attendance ADD COLUMN arrival TEXT');
+}
+const digest = token => createHash('sha256').update(token).digest('hex');
 const sessions = new Map();
 const attempts = new Map();
 const activeProofChanges = new Set();
@@ -108,7 +115,8 @@ function dashboard(user, start, currentDay) {
   return {
     userId: user.id, today: currentDay, start, goal, zone, mode,
     friends: users.map(friend => {
-      const history = sql('SELECT day, status FROM attendance WHERE user_id = ? ORDER BY day').all(friend.id);
+      const history = sql('SELECT day, status, arrival FROM attendance WHERE user_id = ? ORDER BY day').all(friend.id);
+      const arrivals = new Map(history.map(row => [row.day, row.arrival]));
       const byDay = new Map(history.map(row => [row.day, row.status]));
       let longest = 0;
       let run = 0;
@@ -126,7 +134,7 @@ function dashboard(user, start, currentDay) {
         cursor = shift(cursor, -1);
       }
       return { id: friend.id, name: friend.name, streak, longest, days: days.map(day => ({
-        day, status: byDay.get(day) || 'pending', proof: proofDays.has(String(friend.id) + day)
+        day, arrival: arrivals.get(day) || null, status: byDay.get(day) || 'pending', proof: proofDays.has(String(friend.id) + day)
       })) };
     })
   };
@@ -170,6 +178,24 @@ createServer(async (req, res) => {
       const asset = assets.get(pathname);
       return res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8' }).end(asset.content);
     }
+    // Only these bearer-only routes accept non-browser requests without Origin.
+    if (req.method === 'POST' && ['/api/check-in', '/api/check-in/test'].includes(pathname)) {
+      if (searchParams.size) fail(400, 'Use the Authorization header only');
+      const token = /^Bearer ([a-f0-9]{64})$/i.exec(req.headers.authorization || '')?.[1];
+      if (!token) fail(401, 'Missing shortcut key');
+      await body(req, 4096);
+      const key = sql('SELECT user_id, username FROM shortcut_keys WHERE digest = ?').get(digest(token));
+      if (!users.some(person => person.id === key?.user_id && person.username === key.username)) {
+        fail(401, 'Invalid shortcut key');
+      }
+      if (pathname.endsWith('/test')) return json(res, 200, { message: 'Connected. No check-in saved.' });
+      const now = new Date();
+      const day = dayFormat.format(now);
+      const saved = sql(`INSERT INTO attendance (user_id, day, status, arrival) VALUES (?, ?, 'went', ?)
+        ON CONFLICT(user_id, day) DO UPDATE SET status = 'went', arrival = excluded.arrival
+        WHERE attendance.arrival IS NULL`).run(key.user_id, day, now.toISOString());
+      return json(res, 200, { message: saved.changes ? 'Checked in' : 'Already checked in', day });
+    }
     if (req.method === 'POST' && req.headers.origin !== origin &&
         !(demo && req.headers.origin === 'http://127.0.0.1:' + port)) fail(403, 'Open the configured website address to continue');
     const sessionId = /(?:^|; )gym_session=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
@@ -209,6 +235,18 @@ createServer(async (req, res) => {
       res.setHeader('Set-Cookie', cookie('') + '; Max-Age=0');
       return json(res, 200, { ok: true });
     }
+    if (req.method === 'POST' && pathname === '/api/shortcut') {
+      const input = await jsonBody(req);
+      if (input?.action === 'revoke') {
+        sql('DELETE FROM shortcut_keys WHERE user_id = ?').run(user.id);
+        return json(res, 200, { ok: true });
+      }
+      if (input?.action !== 'create') fail(400, 'Unknown action');
+      const token = randomBytes(32).toString('hex');
+      sql('INSERT OR REPLACE INTO shortcut_keys (user_id, username, digest) VALUES (?, ?, ?)')
+        .run(user.id, user.username, digest(token));
+      return json(res, 200, { token });
+    }
     const currentDay = today();
     const currentWeek = monday(currentDay);
     if (req.method === 'GET' && pathname === '/api/dashboard') {
@@ -221,7 +259,9 @@ createServer(async (req, res) => {
       if (!validDay(day) || day > currentDay) fail(400, 'Choose today or a past date');
       const input = await jsonBody(req);
       if (!statuses.includes(input?.status)) fail(400, 'Choose an attendance status');
-      sql('INSERT INTO attendance VALUES (?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET status = excluded.status')
+      sql(`INSERT INTO attendance (user_id, day, status) VALUES (?, ?, ?)
+        ON CONFLICT(user_id, day) DO UPDATE SET status = excluded.status,
+        arrival = CASE WHEN excluded.status = 'went' THEN attendance.arrival END`)
         .run(user.id, day, input.status);
       return json(res, 200, { ok: true });
     }

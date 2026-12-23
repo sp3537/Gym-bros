@@ -98,6 +98,16 @@ function renderFriend(friend) {
 function render() {
   const me = model.friends.find(friend => friend.id === model.userId);
   const ownDay = me.days.find(entry => entry.day === selected);
+  const clock = new Intl.DateTimeFormat('en-US', { timeZone: model.zone, timeStyle: 'short' });
+  $('arrival-date').textContent = short.format(calendar(selected)) + ' · Check-ins (' + model.zone + ')';
+  $('arrivals').replaceChildren(...model.friends.map(friend => {
+    const entry = friend.days.find(item => item.day === selected);
+    const row = make('p');
+    const label = entry.arrival ? clock.format(new Date(entry.arrival))
+      : entry.status === 'went' ? 'Went · manual' : 'No check-in';
+    row.append(make('strong', friend.name), make('span', label));
+    return row;
+  }));
   $('login').hidden = true;
   $('logout').hidden = false;
   $('dashboard').hidden = false;
@@ -165,6 +175,8 @@ $('sign-in').addEventListener('submit', event => {
   });
 });
 $('logout').addEventListener('click', () => void action(async () => {
+  clearKey();
+  $('shortcut').open = false;
   await post('logout', {});
   document.querySelectorAll('video[src]').forEach(video => {
     video.removeAttribute('src');
@@ -231,3 +243,30 @@ for (const video of document.querySelectorAll('video')) {
   });
 }
 void action(start);
+
+$('endpoint').value = location.origin + '/api/check-in';
+$('endpoint').onclick = event => event.target.select();
+function clearKey() {
+  $('bearer').value = '';
+  $('secret').hidden = true;
+  $('key-result').textContent = '';
+}
+window.addEventListener('pagehide', clearKey);
+$('hide-key').onclick = clearKey;
+$('shortcut').ontoggle = () => { if (!$('shortcut').open) clearKey(); };
+for (const operation of ['create', 'revoke']) {
+  $(operation + '-key').onclick = () => action(async () => {
+    if (!confirm('This disables any previous shortcut key for your account. Continue?')) return;
+    clearKey();
+    const result = await post('shortcut', { action: operation });
+    if (result.token) {
+      $('bearer').value = 'Bearer ' + result.token;
+      $('secret').hidden = false;
+      $('key-result').textContent = 'Copy now. This value cannot be retrieved later.';
+    } else $('key-result').textContent = 'Key revoked.';
+  });
+}
+$('copy-key').onclick = () => action(async () => {
+  await navigator.clipboard.writeText($('bearer').value);
+  $('key-result').textContent = 'Copied. Paste into Authorization, then tap Done.';
+});

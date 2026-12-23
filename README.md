@@ -42,7 +42,7 @@ Microsoft references: [client credentials](https://learn.microsoft.com/en-us/ent
 
 The included `render.yaml` sets up a paid Starter web service with a 5 GB persistent disk. Render hosts the app, and the disk stores the attendance database and video proofs. The weekly cleanup runs on Render while your computer is off. [Render persistent disk documentation](https://render.com/docs/disks)
 
-1. Put the project files in a private GitHub repository with `render.yaml` at the top level. The project's `.gitignore` excludes `.env` and the local `data/` folder. The hosted site starts with a fresh attendance history.
+1. Put the project files in a private GitHub repository with `render.yaml` at the top level. Copy only package.json, render.yaml, server.mjs, storage.mjs, public/ and .gitignore into a fresh private repository. The public source already tracks SQLite files under data/. Ignore rules cannot protect tracked files or undo previous disclosure. Keep all databases and .env files out of uploads and commits. The hosted site starts with a fresh attendance history.
 2. In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect that repository. Enter a password for each of the three accounts when Render prompts. Passwords must be nonempty. Review the cost before creating the service.
 3. When the service is live, open the HTTPS address shown in Render. The usernames default to `shlok`, `ansh`, and `vansh`. To override usernames or display names, set `FRIEND_1_USER` or `FRIEND_1_NAME` in **Environment**, using the matching account number (1, 2, or 3).
 4. For each extra friend, add `FRIEND_4_USER`, `FRIEND_4_PASSWORD`, and optionally `FRIEND_4_NAME` in **Environment**. Use 5 for the next friend, and so on. Save and deploy, then share the site link and send each person their own credentials privately. Keep an existing friend on the same account number so their attendance stays associated with them. [Render environment settings](https://render.com/docs/configure-environment-variables)
@@ -66,3 +66,16 @@ Back up the SQLite database consistently using a SQLite backup tool or with the 
 - `public/` contains the page, styles, and browser interactions.
 - `server.mjs` handles login, attendance, the dashboard and cleanup.
 - `storage.mjs` handles proof files and the Microsoft Graph connection.
+
+## iPhone arrival setup
+
+Deploy the updated server and public folder together. Keep TIME_ZONE=America/New_York for New Jersey. Back up any existing hosted database before startup. Startup adds a nullable arrival column and a shortcut_keys table. Use the actual HTTPS origin shown by Render. Never use localhost on the phone.
+
+1. Each participating friend signs in on their iPhone, opens **iPhone Shortcuts · Automatic check-in**, and copies the displayed URL.
+2. In Shortcuts → Automation → your existing **Arrive at Crunch Fitness** automation, keep **Show Notification** and add **Get Contents of URL**. Replace any previous action output in the URL field with the copied URL. For the first test only, append **/test**.
+3. Expand the action. Choose **POST**, leave Request Body at **JSON** with zero fields, and add a Text header named **Authorization**. On the website tap **Create key**, then **Copy value**. Paste it into the header value, including the Bearer prefix and space. Tap **Done** on the site to hide it. Never share this automation, the key or screenshots of the header.
+4. Add **Show Result** using Contents of URL and run once. Allow the connection if prompted. Expect “Connected. No check-in saved.” Remove **/test** and **Show Result**, select **Run Immediately** and save. The existing notification confirms the trigger only. Refresh the signed-in dashboard to confirm receipt.
+5. On arrival, the server marks Went using the first received request for that Eastern date. An offline or delayed request may miss the arrival or record a later time. Select a date to see everyone's times. A manual Went has no timestamp. Skipped or Pending clears a recorded time and permits a fresh check-in. The phone handles the location trigger. Send no coordinates, address, gym name or account password.
+6. To disconnect, tap **Revoke key** and disable the action. Creating another key invalidates the previous one. Signing out leaves the automation active. Anyone with the key can mark that account present until revocation, but cannot read the dashboard with it.
+
+Run `node --test shortcut.test.mjs` for an isolated local HTTP test with a temporary database. See [Apple's Shortcuts API guide](https://support.apple.com/guide/shortcuts/apd58d46713f/ios).

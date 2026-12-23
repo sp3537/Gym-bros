@@ -61,10 +61,28 @@
             <strong id="week"></strong>
             <button id="next" class="quiet" aria-label="Next week">›</button>
           </div>
+          <h3 id="arrival-date"></h3>
+          <div id="arrivals"></div>
           <div id="friends"></div>
           <p class="legend"><span class="went">✓ Went</span><span class="skipped">× Skipped</span><span>· Pending</span></p>
         </section>
       </div>
+      <details class="panel" id="shortcut">
+        <summary>iPhone Shortcuts · Automatic check-in</summary>
+        <p>Each arrival marks you Went and shares your first check-in time with the group. Your phone handles location. Use your own key and keep it private.</p>
+        <p>In your Arrive automation, add Get Contents of URL. Set Method to POST and leave the JSON body empty.</p>
+        <label>URL <input readonly id="endpoint"></label>
+        <p>Add a header named Authorization. Paste the entire value below, including Bearer. A new key replaces your old one.</p>
+        <button id="create-key">Create key</button>
+        <button id="revoke-key">Revoke key</button>
+        <div id="secret" hidden>
+          <label>Authorization value <input readonly type="password" autocomplete="off" id="bearer"></label>
+          <button id="copy-key">Copy value</button>
+          <button id="hide-key">Done</button>
+        </div>
+        <p id="key-result" role="status"></p>
+        <p>For a test without saving attendance, append /test to the URL and run once with Show Result. Remove /test and Show Result, then select Run Immediately.</p>
+      </details>
       <footer id="retention"></footer>
     </div>
   </main>
