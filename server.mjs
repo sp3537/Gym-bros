@@ -1,9 +1,7 @@
 import { createServer } from 'node:http';
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { mode, proofStorage } from './storage.mjs';
 
 const env = process.env;
 const production = env.NODE_ENV === 'production';
@@ -13,61 +11,42 @@ const origin = env.APP_ORIGIN || (env.RENDER === 'true' && env.RENDER_EXTERNAL_U
 const zone = env.TIME_ZONE || 'America/New_York';
 const goal = Number(env.WEEKLY_GOAL || 3);
 const directory = resolve(env.DATA_DIR || './data');
-const demo = !production && mode === 'local' && ['localhost', '127.0.0.1', '::1'].includes(host);
 if (!Number.isInteger(goal) || goal < 1 || goal > 7) throw new Error('WEEKLY_GOAL must be 1–7');
 if (new URL(origin).origin !== origin || (production && !origin.startsWith('https://'))) {
   throw new Error('APP_ORIGIN must be an origin without a trailing slash, and use HTTPS in production');
 }
 const defaults = new Map([
-  [1, ['Shlok', 'shlok', 'shlok-local-demo', 'shlok1']],
-  [2, ['Ansh', 'ansh', 'ansh-local-demo', 'ansh1']],
-  [3, ['Vansh', 'vansh', 'vansh-local-demo', 'vansh1']]
+  [1, ['Shlok', 'shlok1']],
+  [2, ['Ansh', 'ansh1']],
+  [3, ['Vansh', 'vansh1']]
 ]);
 const accountIds = new Set(defaults.keys());
 for (const key of Object.keys(env)) {
-  const match = /^FRIEND_([1-9][0-9]{0,2})_(?:NAME|USER|PASSWORD)$/.exec(key);
+  const match = /^FRIEND_([1-9][0-9]{0,2})_(?:NAME|CHECKIN_CODE)$/.exec(key);
   if (match) accountIds.add(Number(match[1]));
 }
-const usernames = new Set();
 const checkinCodes = new Set();
 const users = [...accountIds].sort((a, b) => a - b).map(id => {
-  const [defaultName, defaultUser, sample, defaultCheckinCode] = defaults.get(id) || [];
+  const [defaultName, defaultCheckinCode] = defaults.get(id) || [];
   const prefix = 'FRIEND_' + id + '_';
-  const username = (env[prefix + 'USER'] || defaultUser || '').trim().toLowerCase();
-  const password = env[prefix + 'PASSWORD'] || (demo ? sample : '') || '';
-  if (!username || usernames.has(username)) throw new Error(prefix + 'USER must be a unique username');
   const checkinCode = env[prefix + 'CHECKIN_CODE'] || defaultCheckinCode || '';
   if (checkinCode && checkinCodes.has(checkinCode)) throw new Error(prefix + 'CHECKIN_CODE must be unique');
   if (checkinCode) checkinCodes.add(checkinCode);
-  if (!password) throw new Error(prefix + 'PASSWORD must be set');
-  usernames.add(username);
-  const salt = randomBytes(16);
-  return { id, name: env[prefix + 'NAME']?.trim() || defaultName || username, username,
-    checkinCode,
-    salt, hash: scryptSync(password, salt, 64), sample: demo && !env[prefix + 'PASSWORD'] ? sample : null };
+  if (!checkinCode) throw new Error(prefix + 'CHECKIN_CODE must be set');
+  return { id, name: env[prefix + 'NAME']?.trim() || defaultName || `Member ${id}`, checkinCode };
 });
 
-await mkdir(resolve(directory, 'videos'), { recursive: true, mode: 0o700 });
-const storage = proofStorage(resolve(directory, 'videos'));
 const db = new DatabaseSync(resolve(directory, 'gym.sqlite'));
 db.exec(`
   PRAGMA journal_mode = WAL;
   CREATE TABLE IF NOT EXISTS attendance (
     user_id INTEGER, day TEXT, status TEXT, PRIMARY KEY (user_id, day)
   );
-  CREATE TABLE IF NOT EXISTS proof (
-    user_id INTEGER, day TEXT, name TEXT UNIQUE, mime TEXT, backend TEXT,
-    ready INTEGER DEFAULT 0, PRIMARY KEY (user_id, day)
-  );
 `);
 const sql = statement => db.prepare(statement);
 if (!sql('PRAGMA table_info(attendance)').all().some(column => column.name === 'arrival')) {
   db.exec('ALTER TABLE attendance ADD COLUMN arrival TEXT');
 }
-const sessions = new Map();
-const attempts = new Map();
-const activeProofChanges = new Set();
-const maxVideo = 25 * 1024 * 1024;
 const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
 const today = () => dayFormat.format(new Date());
 function shift(day, days) {
@@ -82,38 +61,10 @@ function monday(day) {
 function validDay(day) {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && shift(day, 0) === day;
 }
-const types = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' };
-let cleaning = false;
-async function cleanProof() {
-  if (cleaning) return;
-  cleaning = true;
-  try {
-    for (const proof of sql('SELECT * FROM proof WHERE day < ? OR ready = 0').all(monday(today()))) {
-      if (activeProofChanges.has(proof.name)) continue;
-      try {
-        await storage.remove(proof);
-        sql('DELETE FROM proof WHERE name = ?').run(proof.name);
-      } catch (error) {
-        console.error('Proof cleanup will retry:', error.message);
-      }
-    }
-  } finally {
-    cleaning = false;
-  }
-}
-const cleanupTick = () => {
-  void cleanProof().catch(error => console.error('Cleanup failed:', error.message));
-  for (const [id, session] of sessions) if (session.expires <= Date.now()) sessions.delete(id);
-  for (const [ip, attempt] of attempts) if (attempt.until <= Date.now()) attempts.delete(ip);
-};
-cleanupTick();
-setInterval(cleanupTick, 60000).unref();
-
-function dashboard(user, start, currentDay) {
+function dashboard(start, currentDay) {
   const days = Array.from({ length: 7 }, (_, i) => shift(start, i));
-  const proofDays = new Set(sql('SELECT user_id || day AS key FROM proof WHERE ready = 1 AND day >= ?').all(monday(currentDay)).map(row => row.key));
   return {
-    userId: user.id, today: currentDay, start, goal, zone, mode,
+    today: currentDay, start, goal, zone,
     friends: users.map(friend => {
       const history = sql('SELECT day, status, arrival FROM attendance WHERE user_id = ? ORDER BY day').all(friend.id);
       const arrivals = new Map(history.map(row => [row.day, row.arrival]));
@@ -134,7 +85,7 @@ function dashboard(user, start, currentDay) {
         cursor = shift(cursor, -1);
       }
       return { id: friend.id, name: friend.name, streak, longest, days: days.map(day => ({
-        day, arrival: arrivals.get(day) || null, status: byDay.get(day) || 'pending', proof: proofDays.has(String(friend.id) + day)
+        day, arrival: arrivals.get(day) || null, status: byDay.get(day) === 'went' ? 'went' : 'pending'
       })) };
     })
   };
@@ -164,9 +115,6 @@ const assets = new Map(await Promise.all([
   ['/', 'index.html', 'text/html'], ['/style.css', 'style.css', 'text/css'],
   ['/app.js', 'app.js', 'text/javascript']
 ].map(async ([route, name, type]) => [route, { type, content: await readFile(new URL('./public/' + name, import.meta.url)) }])));
-const cookie = value => 'gym_session=' + value + '; Path=/; HttpOnly; SameSite=Strict'
-  + (origin.startsWith('https:') ? '; Secure' : '');
-let uploading = false;
 createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -190,100 +138,12 @@ createServer(async (req, res) => {
         WHERE attendance.arrival IS NULL`).run(member.id, day, now.toISOString());
       return json(res, 200, { message: saved.changes ? 'Checked in' : 'Already checked in', day });
     }
-    if (req.method === 'POST' && req.headers.origin !== origin &&
-        !(demo && req.headers.origin === 'http://127.0.0.1:' + port)) fail(403, 'Open the configured website address to continue');
-    const sessionId = /(?:^|; )gym_session=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
-    const session = sessions.get(sessionId);
-    const user = session?.expires > Date.now() && users.find(person => person.id === session.id);
-    if (req.method === 'GET' && pathname === '/api/session') {
-      return json(res, 200, { signedIn: Boolean(user), demo: users.filter(person => person.sample).map(person => ({
-        username: person.username, password: person.sample
-      })) });
-    }
-    if (req.method === 'POST' && pathname === '/api/login') {
-      const ip = req.socket.remoteAddress;
-      const current = attempts.get(ip);
-      if (current?.until > Date.now() && current.count >= 10) fail(429, 'Too many attempts. Try again in 15 minutes');
-      const input = await jsonBody(req);
-      const username = String(input?.username || '').trim().toLowerCase();
-      const password = String(input?.password || '');
-      const account = users.find(person => person.username === username);
-      const candidate = account || users[0];
-      const matches = timingSafeEqual(candidate.hash, scryptSync(password, candidate.salt, 64));
-      if (!matches || !account) {
-        const attempt = attempts.get(ip);
-        attempts.set(ip, attempt?.until > Date.now() ? { ...attempt, count: attempt.count + 1 } :
-          { count: 1, until: Date.now() + 900000 });
-        fail(401, 'Check your username and password');
-      }
-      attempts.delete(ip);
-      sessions.delete(sessionId);
-      const id = randomBytes(32).toString('hex');
-      sessions.set(id, { id: account.id, expires: Date.now() + 86400000 });
-      res.setHeader('Set-Cookie', cookie(id) + '; Max-Age=86400');
-      return json(res, 200, { ok: true });
-    }
-    if (!user) fail(401, 'Sign in to continue');
-    if (req.method === 'POST' && pathname === '/api/logout') {
-      sessions.delete(sessionId);
-      res.setHeader('Set-Cookie', cookie('') + '; Max-Age=0');
-      return json(res, 200, { ok: true });
-    }
     const currentDay = today();
     const currentWeek = monday(currentDay);
     if (req.method === 'GET' && pathname === '/api/dashboard') {
       const start = searchParams.get('week') || currentWeek;
       if (!validDay(start) || start !== monday(start) || start > currentWeek) fail(400, 'Choose a valid week');
-      return json(res, 200, dashboard(user, start, currentDay));
-    }
-    const day = searchParams.get('day') || '';
-    if (req.method === 'POST' && pathname === '/api/proof') {
-      if (!validDay(day) || day < currentWeek || day > currentDay) fail(400, 'Choose an elapsed day in the current week');
-      const mime = req.headers['content-type'];
-      if (!Object.hasOwn(types, mime)) fail(415, 'Choose an MP4, MOV, or WebM video');
-      if (uploading) fail(409, 'Another video is uploading. Try again shortly');
-      uploading = true;
-      let name;
-      try {
-        const bytes = await body(req, maxVideo);
-        if (!bytes.length) fail(400, 'Choose a nonempty video');
-        const isWebM = bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
-        const isMp4OrMov = ['ftyp', 'moov', 'mdat', 'wide', 'free'].includes(bytes.toString('ascii', 4, 8));
-        if (!(mime === 'video/webm' ? isWebM : isMp4OrMov)) fail(415, 'The contents do not match a supported video format');
-        if (day < monday(today())) fail(400, 'This proof week has ended');
-        const attendance = sql('SELECT status FROM attendance WHERE user_id = ? AND day = ?').get(user.id, day);
-        if (attendance?.status !== 'went') fail(409, 'Mark Went before uploading proof');
-        if (sql('SELECT name FROM proof WHERE user_id = ? AND day = ?').get(user.id, day)) fail(409, 'A proof already exists or is awaiting cleanup');
-        name = user.id + '-' + day + '-' + randomUUID() + '.' + types[mime];
-        sql('INSERT INTO proof (user_id, day, name, mime, backend) VALUES (?, ?, ?, ?, ?)').run(user.id, day, name, mime, mode);
-        activeProofChanges.add(name);
-        await storage.save(name, mime, bytes);
-        sql('UPDATE proof SET ready = 1 WHERE name = ?').run(name);
-        return json(res, 201, { ok: true });
-      } finally {
-        if (name) activeProofChanges.delete(name);
-        uploading = false;
-      }
-    }
-    if (req.method === 'POST' && pathname === '/api/proof/remove') {
-      if (!validDay(day) || day < currentWeek || day > currentDay) fail(404, 'Proof is unavailable');
-      const proof = sql('SELECT * FROM proof WHERE user_id = ? AND day = ? AND ready = 1').get(user.id, day);
-      if (!proof) fail(404, 'No video to remove for this date');
-      if (activeProofChanges.has(proof.name)) fail(409, 'This video is already being updated');
-      activeProofChanges.add(proof.name);
-      try {
-        await storage.remove(proof);
-        sql('DELETE FROM proof WHERE name = ?').run(proof.name);
-        return json(res, 200, { ok: true });
-      } finally {
-        activeProofChanges.delete(proof.name);
-      }
-    }
-    if (req.method === 'GET' && pathname === '/api/proof') {
-      if (!validDay(day) || day < currentWeek || day > currentDay) fail(404, 'Proof is unavailable');
-      const proof = sql('SELECT * FROM proof WHERE user_id = ? AND day = ? AND ready = 1').get(Number(searchParams.get('user')), day);
-      if (!proof) fail(404, 'Proof is unavailable');
-      return await storage.play(proof, req, res);
+      return json(res, 200, dashboard(start, currentDay));
     }
     fail(404, 'Page not found');
   } catch (error) {
@@ -291,4 +151,4 @@ createServer(async (req, res) => {
     if (res.headersSent) return res.destroy();
     json(res, error.status || 500, { error: error.status ? error.message : 'The server could not complete that action. Try again shortly.' });
   }
-}).listen(port, host, () => console.log('Gym Duo at ' + origin + ' · ' + mode + ' storage'));
+}).listen(port, host, () => console.log('Gym Duo at ' + origin));

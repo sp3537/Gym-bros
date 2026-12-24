@@ -21,11 +21,3 @@ services:
         value: 0.0.0.0
       - key: DATA_DIR
         value: /var/data
-      - key: STORAGE
-        value: local
-      - key: FRIEND_1_PASSWORD
-        sync: false
-      - key: FRIEND_2_PASSWORD
-        sync: false
-      - key: FRIEND_3_PASSWORD
-        sync: false

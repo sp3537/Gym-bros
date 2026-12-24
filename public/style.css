@@ -27,7 +27,7 @@ h3{font-size:1.03rem}
 .hero-side span{font-size:.875rem;font-weight:750;letter-spacing:.07em}
 .hero-side strong{font-size:2.2rem;line-height:1.05;letter-spacing:-.06em}
 .columns{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:1rem;align-items:start}
-.panel,.login,dialog{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:1.3rem}
+.panel{border:1px solid var(--line);background:var(--panel);border-radius:16px;padding:1.3rem}
 .muted,footer,.legend{color:var(--muted)}
 #selected-date{margin:.75rem 0}
 .choices{display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem}
@@ -60,8 +60,6 @@ form label{display:grid;gap:.35rem;font-weight:650}
 .legend .went{color:var(--lime)}
 .legend .skipped{color:var(--pink)}
 footer{padding:1rem 0;font-size:.875rem}
-.login{max-width:470px;margin:2rem auto;padding:clamp(1.2rem,5vw,2.2rem)}
-.login h1{margin-bottom:1rem}
 #demo{margin-top:1rem;border-top:1px solid var(--line);padding-top:.8rem;color:var(--muted);font-size:.875rem}
 #demo p{margin:.3rem 0}
 #notice{padding:.65rem 1rem;margin-bottom:1rem;border:1px solid #56653d;background:#22291c;border-radius:8px}

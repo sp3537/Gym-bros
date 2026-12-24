@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-test('simple one-way check-in codes and first arrival time per Eastern day', async t => {
+test('public read-only dashboard and one-way check-in codes', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'gym-test-'));
   const db = new DatabaseSync(join(dir, 'gym.sqlite'));
   db.exec('CREATE TABLE attendance(user_id INTEGER, day TEXT, status TEXT, PRIMARY KEY(user_id,day))');
@@ -25,15 +25,11 @@ test('simple one-way check-in codes and first arrival time per Eastern day', asy
   const request = (path, headers = {}, data) => fetch(origin + '/api/' + path, {
     headers, method: data ? 'POST' : 'GET', body: JSON.stringify(data)
   });
-  async function login(username) {
-    const response = await request('login', {origin}, {username, password: username + '-local-demo'});
-    return response.headers.get('set-cookie').split(';')[0];
-  }
-  const cookie = await login('shlok');
-  const friend = await login('ansh');
   const check = code => request('check-in', {}, {code});
-  const dashboard = () => request('dashboard', {cookie:friend}).then(r => r.json());
-  assert.equal((await request('dashboard')).status, 401);
+  const dashboard = () => request('dashboard').then(r => r.json());
+  const publicBoard = await dashboard();
+  assert.equal(publicBoard.friends.length, 3);
+  assert.equal((await request('session')).status, 404);
   assert.equal((await check('wrong')).status, 401);
   const before = await dashboard();
   const day = before.today;
@@ -49,6 +45,6 @@ test('simple one-way check-in codes and first arrival time per Eastern day', asy
   assert.equal(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(stamp)), day);
   await check('shlok1');
   assert.equal(entry(await dashboard()).arrival, stamp);
-  assert.equal((await request('attendance?day=' + day, {cookie,origin}, {status:'pending'})).status, 404);
+  assert.equal((await request('attendance?day=' + day, {origin}, {status:'pending'})).status, 404);
   assert.equal(entry(await dashboard()).status, 'went');
 });
