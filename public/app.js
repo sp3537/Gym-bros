@@ -4,7 +4,7 @@ const weekday = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC
 const short = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const full = new Intl.DateTimeFormat('en', { dateStyle: 'full', timeZone: 'UTC' });
 const calendar = day => new Date(day + 'T00:00:00Z');
-const statuses = { went: 'Went', skipped: 'Skipped', pending: 'Pending' };
+const statuses = { went: 'Checked in', pending: 'No check-in' };
 const symbols = { went: '✓', skipped: '×', pending: '·' };
 let model;
 let week = '';
@@ -118,9 +118,6 @@ function render() {
   dateInput.max = model.today;
   dateInput.value = selected;
   $('selected-date').textContent = full.format(calendar(selected));
-  for (const button of document.querySelectorAll('[data-status]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.status === (ownDay?.status || 'pending')));
-  }
   const oldWeek = selected < monday(model.today);
   const hasProof = Boolean(ownDay?.proof);
   const canUpload = !oldWeek && ownDay?.status === 'went' && !hasProof;
@@ -175,8 +172,6 @@ $('sign-in').addEventListener('submit', event => {
   });
 });
 $('logout').addEventListener('click', () => void action(async () => {
-  clearKey();
-  $('shortcut').open = false;
   await post('logout', {});
   document.querySelectorAll('video[src]').forEach(video => {
     video.removeAttribute('src');
@@ -194,20 +189,6 @@ for (const [id, offset] of [['previous', -7], ['next', 7]]) {
   $(id).addEventListener('click', () => void action(() => {
     const target = shift(week, offset);
     return refresh(target, target === monday(model.today) ? model.today : target);
-  }));
-}
-for (const button of document.querySelectorAll('[data-status]')) {
-  button.addEventListener('click', () => void action(async () => {
-    const status = button.dataset.status;
-    const current = document.querySelector('[data-status][aria-pressed="true"]')?.dataset.status;
-    if (current === status) return;
-    if (current && current !== 'pending') {
-      const date = full.format(calendar(selected));
-      if (!window.confirm('Are you sure you want to change ' + date + ' from ' + statuses[current] + ' to ' + statuses[status] + '?')) return;
-    }
-    await post('attendance?day=' + selected, { status });
-    await refresh();
-    notice('Attendance saved.');
   }));
 }
 $('upload').addEventListener('submit', event => {
@@ -246,27 +227,3 @@ void action(start);
 
 $('endpoint').value = location.origin + '/api/check-in';
 $('endpoint').onclick = event => event.target.select();
-function clearKey() {
-  $('bearer').value = '';
-  $('secret').hidden = true;
-  $('key-result').textContent = '';
-}
-window.addEventListener('pagehide', clearKey);
-$('hide-key').onclick = clearKey;
-$('shortcut').ontoggle = () => { if (!$('shortcut').open) clearKey(); };
-for (const operation of ['create', 'revoke']) {
-  $(operation + '-key').onclick = () => action(async () => {
-    if (!confirm('This disables any previous shortcut key for your account. Continue?')) return;
-    clearKey();
-    const result = await post('shortcut', { action: operation });
-    if (result.token) {
-      $('bearer').value = 'Bearer ' + result.token;
-      $('secret').hidden = false;
-      $('key-result').textContent = 'Copy now. This value cannot be retrieved later.';
-    } else $('key-result').textContent = 'Key revoked.';
-  });
-}
-$('copy-key').onclick = () => action(async () => {
-  await navigator.clipboard.writeText($('bearer').value);
-  $('key-result').textContent = 'Copied. Paste into Authorization, then tap Done.';
-});

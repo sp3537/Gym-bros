@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-test('private, revocable arrival and first check-in per Eastern day', async t => {
+test('simple one-way check-in codes and first arrival time per Eastern day', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'gym-test-'));
   const db = new DatabaseSync(join(dir, 'gym.sqlite'));
   db.exec('CREATE TABLE attendance(user_id INTEGER, day TEXT, status TEXT, PRIMARY KEY(user_id,day))');
@@ -31,22 +31,15 @@ test('private, revocable arrival and first check-in per Eastern day', async t =>
   }
   const cookie = await login('shlok');
   const friend = await login('ansh');
-  const manage = action => request('shortcut', {cookie, origin}, {action}).then(r => r.json());
-  const check = (token, suffix = '') => request('check-in' + suffix, {authorization:'Bearer ' + token}, {});
+  const check = code => request('check-in', {}, {code});
   const dashboard = () => request('dashboard', {cookie:friend}).then(r => r.json());
   assert.equal((await request('dashboard')).status, 401);
-  assert.equal((await request('shortcut', {origin}, {action:'create'})).status, 401);
-  assert.equal((await request('shortcut', {cookie}, {action:'create'})).status, 403);
-  assert.equal((await request('check-in', {cookie}, {})).status, 401);
-  const old = (await manage('create')).token;
-  const {token} = await manage('create');
-  assert.equal((await check(old)).status, 401);
-  assert.equal((await check(token, '/test')).status, 200);
+  assert.equal((await check('wrong')).status, 401);
   const before = await dashboard();
   const day = before.today;
   const entry = (model, index = 0) => model.friends[index].days.find(d => d.day === day);
   assert.equal(entry(before).status, 'pending');
-  const responses = await Promise.all([check(token), check(token)]);
+  const responses = await Promise.all([check('shlok1'), check('shlok1')]);
   const messages = await Promise.all(responses.map(async r => (await r.json()).message));
   assert.deepEqual(messages.sort(), ['Already checked in', 'Checked in']);
   const after = await dashboard();
@@ -54,10 +47,8 @@ test('private, revocable arrival and first check-in per Eastern day', async t =>
   assert.equal(entry(after, 1).arrival, null);
   const stamp = entry(after).arrival;
   assert.equal(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(stamp)), day);
-  await check(token);
+  await check('shlok1');
   assert.equal(entry(await dashboard()).arrival, stamp);
-  await manage('revoke');
-  assert.equal((await check(token)).status, 401);
-  await request('attendance?day=' + day, {cookie,origin}, {status:'pending'});
-  assert.equal(entry(await dashboard()).arrival, null);
+  assert.equal((await request('attendance?day=' + day, {cookie,origin}, {status:'pending'})).status, 404);
+  assert.equal(entry(await dashboard()).status, 'went');
 });

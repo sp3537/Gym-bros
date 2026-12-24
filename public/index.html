@@ -37,11 +37,7 @@
           <div class="section-top"><div><p class="eyebrow">YOUR LOG</p><h2>Check in</h2></div>
           <label for="date" class="sr-only">Check-in date</label><input id="date" type="date"></div>
           <p id="selected-date" class="muted"></p>
-          <div class="choices" aria-label="Attendance status">
-            <button data-status="went">Went</button>
-            <button data-status="skipped">Skipped</button>
-            <button data-status="pending">Pending</button>
-          </div>
+          <p class="muted">Gym visits are recorded automatically when the arrival Shortcut runs. This page is for viewing the group log.</p>
           <div class="proof">
             <div class="section-top"><h3>Video proof</h3><span id="storage" class="tag"></span></div>
             <p id="proof-help" class="muted"></p>
@@ -64,24 +60,14 @@
           <h3 id="arrival-date"></h3>
           <div id="arrivals"></div>
           <div id="friends"></div>
-          <p class="legend"><span class="went">✓ Went</span><span class="skipped">× Skipped</span><span>· Pending</span></p>
+          <p class="legend"><span class="went">✓ Checked in</span><span>· No check-in</span></p>
         </section>
       </div>
       <details class="panel" id="shortcut">
         <summary>iPhone Shortcuts · Automatic check-in</summary>
-        <p>Each arrival marks you Went and shares your first check-in time with the group. Your phone handles location. Use your own key and keep it private.</p>
-        <p>In your Arrive automation, add Get Contents of URL. Set Method to POST and leave the JSON body empty.</p>
-        <label>URL <input readonly id="endpoint"></label>
-        <p>Add a header named Authorization. Paste the entire value below, including Bearer. A new key replaces your old one.</p>
-        <button id="create-key">Create key</button>
-        <button id="revoke-key">Revoke key</button>
-        <div id="secret" hidden>
-          <label>Authorization value <input readonly type="password" autocomplete="off" id="bearer"></label>
-          <button id="copy-key">Copy value</button>
-          <button id="hide-key">Done</button>
-        </div>
-        <p id="key-result" role="status"></p>
-        <p>For a test without saving attendance, append /test to the URL and run once with Show Result. Remove /test and Show Result, then select Run Immediately.</p>
+        <p>Set your existing Arrive automation to send a POST request to the URL below. In Request Body, choose JSON and add one field named <strong>code</strong> with your member code as the text value. The site records your first arrival time for the day.</p>
+        <label>Check-in URL <input readonly id="endpoint"></label>
+        <p>Use your own code in the Shortcut: Shlok uses <strong>shlok1</strong>, Ansh uses <strong>ansh1</strong>, and Vansh uses <strong>vansh1</strong>. This simple code is not a strong secret.</p>
       </details>
       <footer id="retention"></footer>
     </div>

@@ -1,6 +1,6 @@
 # Gym Duo
 
-A mobile-friendly website for a group of friends, with three accounts built into the local demo. Each person can edit their own attendance. Everyone in the group can see the weekly dashboard, current and best streaks, and this week's proof videos.
+A mobile-friendly group gym log with a weekly leaderboard, dated check-ins, arrival times, streaks, and optional proof videos. Members can view the dashboard after signing in. Attendance is recorded through a one-way phone Shortcut check-in.
 
 ## Start on your computer
 
@@ -8,17 +8,17 @@ A mobile-friendly website for a group of friends, with three accounts built into
 2. Open a terminal in this folder and run `npm start`. There are no packages to install.
 3. Open [localhost:3000](http://localhost:3000).
 4. Try `shlok` / `shlok-local-demo`, `ansh` / `ansh-local-demo`, or `vansh` / `vansh-local-demo`. Use a private browser window to try another account at the same time.
-5. Select a date, mark Went, and upload an MP4, MOV, or WebM of up to 25 MB. MP4 with H.264 is a good choice for playback across devices.
+5. The dashboard shows each member's attendance and arrival time. No one can manually mark a visit skipped or pending.
 
 If you see a blank white page or only the Gym Duo logo, check the address bar. Start the project with `npm start` and use the address printed in Terminal. Opening `public/index.html` directly or with VS Code Live Server cannot run login or the dashboard.
 
-The local version includes both logins, attendance history, proof uploads and playback, weekly progress, streaks, and automatic cleanup. Attendance is in `data/gym.sqlite`. Local videos are in `data/videos/`. Stop the server with Ctrl+C. Restarting the server signs both users out but keeps their records.
+The local version includes sign-ins, attendance history, one-way check-in codes, proof uploads and playback, weekly progress, streaks, and automatic cleanup. Attendance is in `data/gym.sqlite`. Local videos are in `data/videos/`. Stop the server with Ctrl+C. Restarting the server signs everyone out but keeps their records.
 
 ## Defaults
 
 - The week runs Monday through Sunday in America/New_York, with a goal of three visits per friend. Change `TIME_ZONE` or `WEEKLY_GOAL` in `.env` if needed.
-- Each date starts Pending. You can make corrections to past attendance using the date picker or browse older weeks with the week controls.
-- A streak counts consecutive calendar days marked Went. Pending today keeps yesterday's streak visible. Skipped today ends it. The best streak uses the full history.
+- A date with no arrival is shown as No check-in. Browse older dates with the date picker or week controls.
+- A streak counts consecutive calendar days with a check-in. A day without a check-in ends it. The best streak uses the full history.
 - Each friend can upload one video per elapsed date in the current week after marking Went. Signed-in friends can play it. Use **Remove video** on your own check-in to delete an upload and make room for a replacement. Your attendance stays saved. The site hides expired proof as soon as the new week starts. The server checks for deletion on startup and once a minute. It catches up after downtime and retries failed deletions.
 - Local cleanup deletes the video file and its proof record. OneDrive cleanup moves it to the drive's recycle bin. Attendance is retained in both modes.
 
@@ -69,13 +69,10 @@ Back up the SQLite database consistently using a SQLite backup tool or with the 
 
 ## iPhone arrival setup
 
-Deploy the updated server and public folder together. Keep TIME_ZONE=America/New_York for New Jersey. Back up any existing hosted database before startup. Startup adds a nullable arrival column and a shortcut_keys table. Use the actual HTTPS origin shown by Render. Never use localhost on the phone.
+Each member uses one simple check-in code in their own arrival automation. The current defaults are `shlok1`, `ansh1`, and `vansh1`. These codes are intentionally easy to use and can be guessed, so anyone who learns a code can check in as that member. Do not treat them as private account passwords.
 
-1. Each participating friend signs in on their iPhone, opens **iPhone Shortcuts · Automatic check-in**, and copies the displayed URL.
-2. In Shortcuts → Automation → your existing **Arrive at Crunch Fitness** automation, keep **Show Notification** and add **Get Contents of URL**. Replace any previous action output in the URL field with the copied URL. For the first test only, append **/test**.
-3. Expand the action. Choose **POST**, leave Request Body at **JSON** with zero fields, and add a Text header named **Authorization**. On the website tap **Create key**, then **Copy value**. Paste it into the header value, including the Bearer prefix and space. Tap **Done** on the site to hide it. Never share this automation, the key or screenshots of the header.
-4. Add **Show Result** using Contents of URL and run once. Allow the connection if prompted. Expect “Connected. No check-in saved.” Remove **/test** and **Show Result**, select **Run Immediately** and save. The existing notification confirms the trigger only. Refresh the signed-in dashboard to confirm receipt.
-5. On arrival, the server marks Went using the first received request for that Eastern date. An offline or delayed request may miss the arrival or record a later time. Select a date to see everyone's times. A manual Went has no timestamp. Skipped or Pending clears a recorded time and permits a fresh check-in. The phone handles the location trigger. Send no coordinates, address, gym name or account password.
-6. To disconnect, tap **Revoke key** and disable the action. Creating another key invalidates the previous one. Signing out leaves the automation active. Anyone with the key can mark that account present until revocation, but cannot read the dashboard with it.
+In Shortcuts → Automation → the existing **Arrive at Crunch Fitness** automation, add **Get Contents of URL** with the website's `/api/check-in` URL. Choose **POST**. Set Request Body to **JSON** and add a text field named `code`, using the member's code as its value. Select **Run Immediately**. The request records the first check-in time for that member on the current New Jersey date. It sends no location coordinates. Repeated requests that day keep the original time.
+
+The dashboard remains sign-in protected, but members cannot edit attendance or mark a day skipped or pending. To configure other codes, set `FRIEND_1_CHECKIN_CODE`, `FRIEND_2_CHECKIN_CODE`, and so on in the host environment. Codes must be unique.
 
 Run `node --test shortcut.test.mjs` for an isolated local HTTP test with a temporary database. See [Apple's Shortcuts API guide](https://support.apple.com/guide/shortcuts/apd58d46713f/ios).
